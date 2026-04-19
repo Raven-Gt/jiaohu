@@ -1,0 +1,181 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>电脑远程监控面板</title>
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+        body {
+            background: #111;
+            color: #fff;
+            font-family: 'Segoe UI', monospace;
+            padding: 20px;
+            max-width: 1200px;
+            margin: 0 auto;
+        }
+        .header {
+            margin-bottom: 30px;
+            border-bottom: 1px solid #333;
+            padding-bottom: 15px;
+        }
+        .info-grid {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(300px, 1fr));
+            gap: 20px;
+            margin-bottom: 30px;
+        }
+        .card {
+            background: #222;
+            padding: 15px;
+            border-radius: 8px;
+        }
+        .card h3 {
+            color: #4fc3f7;
+            margin-bottom: 10px;
+        }
+        .screenshot-container {
+            margin-top: 30px;
+        }
+        #screenshot {
+            max-width: 100%;
+            border: 2px solid #4fc3f7;
+            border-radius: 8px;
+        }
+        .loading {
+            color: #aaa;
+        }
+        .error {
+            color: #ff6b6b;
+        }
+    </style>
+</head>
+<body>
+    <div class="header">
+        <h1>电脑远程监控面板</h1>
+        <p id="last-update" class="loading">正在连接服务器...</p>
+    </div>
+
+    <div class="info-grid">
+        <div class="card">
+            <h3>📍 网络信息</h3>
+            <p id="ip-info" class="loading">等待数据...</p>
+        </div>
+        <div class="card">
+            <h3>💻 硬件状态</h3>
+            <p id="hw-info" class="loading">等待数据...</p>
+        </div>
+        <div class="card">
+            <h3>📱 运行程序</h3>
+            <p id="process-info" class="loading">等待数据...</p>
+        </div>
+        <div class="card">
+            <h3>👤 系统信息</h3>
+            <p id="sys-info" class="loading">等待数据...</p>
+        </div>
+    </div>
+
+    <div class="screenshot-container">
+        <h3>🖥️ 实时桌面截图</h3>
+        <img id="screenshot" alt="实时截图" src="">
+    </div>
+
+    <script>
+        // 你的 Python 服务地址
+        const BASE_URL = "https://staining-pawing-survivor.ngrok-free.dev";
+
+        // 更新监控信息
+        async function updateInfo() {
+            const statusEl = document.getElementById("last-update");
+            const ipEl = document.getElementById("ip-info");
+            const hwEl = document.getElementById("hw-info");
+            const processEl = document.getElementById("process-info");
+            const sysEl = document.getElementById("sys-info");
+
+            try {
+                const res = await fetch(`${BASE_URL}/api/info`);
+                if (!res.ok) throw new Error("服务器返回错误");
+                const data = await res.json();
+
+                statusEl.textContent = `最后更新：${data.timestamp}`;
+                statusEl.className = "";
+
+                // 填充完整的网络信息（和你原来的页面保持一致）
+                ipEl.innerHTML = `
+                    公网IP：${data.public_ip}<br><br>
+                    【原始信息】<br>
+                    城市：${data.city}<br>
+                    省份：${data.region}<br>
+                    国家：${data.country}<br>
+                    运营商：${data.isp}<br><br>
+                    【中文翻译】<br>
+                    城市：${data.city_cn}<br>
+                    省份：${data.region_cn}<br>
+                    国家：${data.country_cn}<br>
+                    运营商：${data.isp_cn}
+                `;
+                ipEl.className = "";
+
+                // 填充完整的硬件状态
+                hwEl.innerHTML = `
+                    电池：${data.battery}%（${data.power_plugged ? "已插电" : "未插电"}）<br>
+                    CPU：${data.cpu_usage}%<br>
+                    内存：${data.mem_used}G / ${data.mem_total}G<br>
+                    C盘：${data.disk_used}G / ${data.disk_total}G<br>
+                    开机时间：${data.boot_time}<br>
+                    已运行：${data.uptime}
+                `;
+                hwEl.className = "";
+
+                // 填充运行程序
+                processEl.innerHTML = data.processes.map(p => `- ${p}`).join("<br>");
+                processEl.className = "";
+
+                // 新增：填充系统信息（本机IP、电脑名、用户名）
+                sysEl.innerHTML = `
+                    本机内网IP：<br>
+                    ${data.local_ips.map(ip => `- ${ip}`).join("<br>")}<br><br>
+                    电脑名：${data.hostname}<br>
+                    用户名：${data.username}
+                `;
+                sysEl.className = "";
+            } catch (err) {
+                console.error("更新信息失败：", err);
+                statusEl.textContent = `连接失败：${err.message}`;
+                statusEl.className = "error";
+                ipEl.textContent = "无法获取数据，请检查Python服务是否运行";
+                ipEl.className = "error";
+                hwEl.textContent = "无法获取数据，请检查Python服务是否运行";
+                hwEl.className = "error";
+                processEl.textContent = "无法获取数据，请检查Python服务是否运行";
+                processEl.className = "error";
+                sysEl.textContent = "无法获取数据，请检查Python服务是否运行";
+                sysEl.className = "error";
+            }
+        }
+
+        // 更新截图
+        function updateScreenshot() {
+            const img = document.getElementById("screenshot");
+            img.src = `${BASE_URL}/api/screenshot?${new Date().getTime()}`; // 加时间戳防缓存
+            img.onerror = function() {
+                this.alt = "截图加载失败，请检查Python服务";
+            };
+        }
+
+        // 页面加载时立即更新
+        updateInfo();
+        updateScreenshot();
+
+        // 自动刷新（每30秒更新一次，想改间隔改这里）
+        setInterval(() => {
+            updateInfo();
+            updateScreenshot();
+        }, 30000);
+    </script>
+</body>
+</html>
